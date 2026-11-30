@@ -5,6 +5,11 @@
     return;
   }
 
+  const params = new URLSearchParams(window.location.search);
+  if (params.get('mock') !== '1') {
+    return;
+  }
+
   const INIT_SCORE = 1500;
   const K = 32;
   const DIFFICULTY_OFFSETS = { 1: -240, 2: -120, 3: 0, 4: 120, 5: 240 };

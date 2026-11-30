@@ -36,8 +36,10 @@ function registerIpcHandlers(store) {
   ipcMain.handle('api:deleteRecord', guard((_event, recordId) => store.deleteRecord(recordId)));
 }
 
+let mainWindow = null;
+
 function createWindow() {
-  const win = new BrowserWindow({
+  mainWindow = new BrowserWindow({
     width: 1000,
     height: 700,
     webPreferences: {
@@ -46,17 +48,29 @@ function createWindow() {
       nodeIntegration: false,
     },
   });
-  win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
+  mainWindow.loadFile(path.join(__dirname, 'renderer', 'index.html'));
 }
 
-app.whenReady().then(() => {
-  // 界面为自绘风格，隐藏 Electron 默认菜单栏，符合简明风格。
-  Menu.setApplicationMenu(null);
-  const store = createStore(app.getPath('userData'));
-  registerIpcHandlers(store);
-  createWindow();
-});
+const hasSingleInstanceLock = app.requestSingleInstanceLock();
 
-app.on('window-all-closed', () => {
+if (!hasSingleInstanceLock) {
   app.quit();
-});
+} else {
+  app.on('second-instance', () => {
+    if (!mainWindow) return;
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.focus();
+  });
+
+  app.whenReady().then(() => {
+    // 界面为自绘风格，隐藏 Electron 默认菜单栏，符合简明风格。
+    Menu.setApplicationMenu(null);
+    const store = createStore(app.getPath('userData'));
+    registerIpcHandlers(store);
+    createWindow();
+  });
+
+  app.on('window-all-closed', () => {
+    app.quit();
+  });
+}
