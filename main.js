@@ -1,7 +1,38 @@
 'use strict';
 
-const { app, BrowserWindow } = require('electron');
+const { app, BrowserWindow, ipcMain } = require('electron');
 const path = require('node:path');
+const { createStore } = require('./store.js');
+const { computeStandings } = require('./engine/elo.js');
+
+// 排位分不落盘：每次从 { models, records } 全量重算后随状态一并返回。
+function toAppState(persisted) {
+  return {
+    models: persisted.models,
+    records: persisted.records,
+    standings: computeStandings(persisted.models, persisted.records),
+  };
+}
+
+function registerIpcHandlers(store) {
+  // store 层校验失败抛出的中文 Error 经 ipcRenderer.invoke 转为渲染端的
+  // reject，界面可直接展示 message。非 Error 的异常在此归一，避免把
+  // 无法阅读的内容抛给界面。
+  const guard = (task) => async (...args) => {
+    try {
+      return toAppState(await task(...args));
+    } catch (err) {
+      if (err instanceof Error) {
+        throw err;
+      }
+      throw new Error('操作未能完成，请重试');
+    }
+  };
+
+  ipcMain.handle('api:getState', guard(() => store.load()));
+  ipcMain.handle('api:addRecord', guard((_event, input) => store.addRecord(input)));
+  ipcMain.handle('api:deleteRecord', guard((_event, recordId) => store.deleteRecord(recordId)));
+}
 
 function createWindow() {
   const win = new BrowserWindow({
@@ -16,7 +47,11 @@ function createWindow() {
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
 }
 
-app.whenReady().then(createWindow);
+app.whenReady().then(() => {
+  const store = createStore(app.getPath('userData'));
+  registerIpcHandlers(store);
+  createWindow();
+});
 
 app.on('window-all-closed', () => {
   app.quit();
