@@ -191,12 +191,13 @@
         throw new Error('请选择已有模型或输入新模型名称');
       }
 
-      const difficulty = Number(input.difficulty);
+      // 与真实实现（store.js）对齐：难度/完成度必须为严格整数，不做字符串等隐式转换。
+      const difficulty = input.difficulty;
       if (!Number.isInteger(difficulty) || difficulty < 1 || difficulty > 5) {
         throw new Error('任务难度必须在 1 到 5 之间');
       }
 
-      const completion = Number(input.completion);
+      const completion = input.completion;
       if (!Number.isInteger(completion) || completion < 1 || completion > 3) {
         throw new Error('完成水平选择无效');
       }
@@ -241,11 +242,13 @@
     },
 
     async deleteRecord(recordId) {
-      const idx = state.records.findIndex((r) => r.id === recordId);
-      if (idx === -1) {
-        throw new Error('未找到对应的记录');
+      // 与真实实现（store.js）对齐：删除不存在的记录幂等返回当前状态，不报错。
+      if (typeof recordId === 'string') {
+        const idx = state.records.findIndex((r) => r.id === recordId);
+        if (idx !== -1) {
+          state.records.splice(idx, 1);
+        }
       }
-      state.records.splice(idx, 1);
       return snapshot();
     },
   };
