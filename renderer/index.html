@@ -44,6 +44,7 @@
             <div class="history-head" id="history-head">
               <span class="hcol-time">时间</span>
               <span class="hcol-model">模型</span>
+              <span class="hcol-harness">Harness</span>
               <span class="hcol-diff">任务难度</span>
               <span class="hcol-comp">完成水平</span>
               <span class="hcol-note">备注</span>
@@ -123,6 +124,58 @@
                 id="new-model-input"
                 maxlength="64"
                 placeholder="请输入模型名称"
+                autocomplete="off"
+              >
+            </div>
+          </div>
+
+          <div class="form-group">
+            <div class="form-label-row">
+              <span class="form-label" id="harness-mode-label">Harness</span>
+              <div class="segmented-control" role="tablist" aria-labelledby="harness-mode-label">
+                <button
+                  type="button"
+                  class="seg-btn is-active"
+                  id="tab-select-harness"
+                  role="tab"
+                  aria-selected="true"
+                >选择 Harness</button>
+                <button
+                  type="button"
+                  class="seg-btn"
+                  id="tab-new-harness"
+                  role="tab"
+                  aria-selected="false"
+                >新建 Harness</button>
+              </div>
+            </div>
+
+            <div id="panel-select-harness">
+              <div class="custom-select" id="harness-select-wrapper">
+                <button
+                  type="button"
+                  class="select-trigger"
+                  id="harness-select-trigger"
+                  aria-haspopup="listbox"
+                  aria-expanded="false"
+                >
+                  <span class="select-value is-placeholder" id="harness-select-value">请选择 Harness</span>
+                  <svg class="select-chevron" width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+                    <path d="M3.5 5.25L7 8.75L10.5 5.25" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+                  </svg>
+                </button>
+                <ul class="select-menu" id="harness-select-menu" role="listbox" tabindex="-1" hidden></ul>
+              </div>
+              <p class="field-hint" id="no-harnesses-hint" hidden>暂无可选 Harness，请切换至「新建 Harness」添加。</p>
+            </div>
+
+            <div id="panel-new-harness" hidden>
+              <input
+                type="text"
+                class="text-input"
+                id="new-harness-input"
+                maxlength="64"
+                placeholder="请输入 Harness 名称"
                 autocomplete="off"
               >
             </div>
