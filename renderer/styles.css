@@ -447,7 +447,7 @@ input:focus-visible,
 .history-head,
 .history-row {
   display: grid;
-  grid-template-columns: 128px minmax(110px, 1.1fr) minmax(110px, 1fr) 92px 86px minmax(120px, 1.3fr) 68px;
+  grid-template-columns: 128px minmax(96px, 1.1fr) minmax(96px, 1fr) 92px 86px minmax(104px, 1.3fr) 112px;
   align-items: center;
   column-gap: 12px;
   padding-left: 20px;
@@ -608,6 +608,13 @@ input:focus-visible,
 
 .btn-edit:active:not(:disabled) {
   transform: scale(0.96);
+}
+
+/* 操作按钮不收缩、不换行：列宽不足时宁可溢出也不把文字挤成竖排。 */
+.btn-edit,
+.btn-delete {
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 
 /* 空状态 */
@@ -1016,5 +1023,12 @@ input:focus-visible,
     column-gap: 8px;
     padding-left: 14px;
     padding-right: 14px;
+  }
+
+  /* 窄布局下操作列宽度有限：编辑/删除改为纵向堆叠，避免横向挤压。 */
+  .hcol-action {
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 4px;
   }
 }
