@@ -183,7 +183,7 @@
 
     async addRecord(input) {
       if (!input || typeof input !== 'object') {
-        throw new Error('提交参数格式不正确');
+        throw new Error('提交内容格式不正确');
       }
       const hasModelId = typeof input.modelId === 'string' && input.modelId.trim() !== '';
       const hasNewName = typeof input.newModelName === 'string' && input.newModelName.trim() !== '';

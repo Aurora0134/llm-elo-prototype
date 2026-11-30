@@ -634,9 +634,6 @@
       const nextState = await window.api.deleteRecord(recordId);
       appState.data = nextState;
       appState.highlightedModelId = '';
-      if (appState.currentView !== 'leaderboard') {
-        switchView('leaderboard');
-      }
       renderAll();
     } catch (err) {
       showPageError(extractErrorMessage(err));
@@ -746,7 +743,7 @@
     bindEvents();
     try {
       if (!window.api || typeof window.api.getState !== 'function') {
-        throw new Error('接口未就绪，请重启应用后重试');
+        throw new Error('数据服务尚未就绪，请重启应用后重试');
       }
       appState.data = await window.api.getState();
       renderAll();
