@@ -600,13 +600,24 @@
     els.modalBackdrop.classList.add('is-open');
     els.modalBackdrop.setAttribute('aria-hidden', 'false');
 
-    requestAnimationFrame(() => {
+    // 焦点落位：is-open 使 backdrop 的 visibility 自 hidden 向 visible 过渡，
+    // 该离散过渡在 progress=0（样式首次生效瞬间）计算值仍为 hidden，处于此
+    // 子树的控件 focus() 会静默失效（旧实现的单帧 rAF 恰好落在这个瞬间，
+    // 焦点滞留背景按钮）。此处先强制一次样式重算锚定过渡起点，再延后约
+    // 30ms 聚焦：过渡按时间轴推进到 progress>0，visibility 已翻转为
+    // visible，focus() 即可落位。不用 rAF：窗口被遮挡或页面节流时渲染帧
+    // 停摆，rAF 回调可能长期不执行；setTimeout 走事件循环，不依赖渲染帧。
+    void els.modalBackdrop.offsetWidth;
+    setTimeout(() => {
+      if (!appState.modalOpen) return;
+      // 过渡无新帧采样时元素样式停留在旧值，聚焦前再强制重算一次。
+      void els.modalBackdrop.offsetWidth;
       if (appState.modelMode === 'new') {
         els.newModelInput.focus();
       } else {
         els.modelSelectTrigger.focus();
       }
-    });
+    }, 30);
   }
 
   function closeEntryModal() {
