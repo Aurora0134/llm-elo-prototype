@@ -40,7 +40,7 @@ function averageScoreOfOthers(models, modelId, score) {
 
 function computeStandings(models, records) {
   if (!Array.isArray(models) || !Array.isArray(records)) {
-    throw new TypeError('models 与 records 必须为数组');
+    throw new TypeError('模型列表与记录列表必须为数组');
   }
 
   const score = new Map();

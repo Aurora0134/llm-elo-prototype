@@ -32,6 +32,7 @@
     completion: 0,
     submitting: false,
     selectMenuOpen: false,
+    selectFocusIndex: -1,
     highlightedModelId: '',
   };
 
@@ -451,6 +452,7 @@
       li.className = 'select-option' + (model.id === appState.selectedModelId ? ' is-selected' : '');
       li.setAttribute('role', 'option');
       li.setAttribute('aria-selected', model.id === appState.selectedModelId ? 'true' : 'false');
+      li.tabIndex = -1;
       li.dataset.modelId = model.id;
       li.textContent = model.name;
       fragment.appendChild(li);
@@ -458,11 +460,71 @@
     els.modelSelectMenu.appendChild(fragment);
   }
 
+  function getMenuOptions() {
+    return Array.from(els.modelSelectMenu.querySelectorAll('.select-option'));
+  }
+
+  // 键盘高亮与选中态分离：is-focused 表示键盘/悬停焦点，aria-selected 仍只表示已选中项。
+  function setSelectFocusIndex(index) {
+    appState.selectFocusIndex = index;
+    const options = getMenuOptions();
+    options.forEach((li, i) => {
+      li.classList.toggle('is-focused', i === index);
+    });
+    if (index >= 0 && options[index]) {
+      options[index].scrollIntoView({ block: 'nearest' });
+    }
+  }
+
+  function moveSelectFocus(delta) {
+    const count = getMenuOptions().length;
+    if (count === 0) return;
+    let next = appState.selectFocusIndex + delta;
+    if (next < 0) next = 0;
+    if (next > count - 1) next = count - 1;
+    setSelectFocusIndex(next);
+  }
+
+  function commitSelectFocus() {
+    const options = getMenuOptions();
+    const target = appState.selectFocusIndex >= 0 ? options[appState.selectFocusIndex] : null;
+    if (!target) return;
+    selectModelById(target.dataset.modelId || '');
+  }
+
+  function selectModelById(modelId) {
+    appState.selectedModelId = modelId;
+    renderModelSelectMenu();
+    setSelectMenuOpen(false);
+    showModalError('');
+    els.modelSelectTrigger.focus();
+  }
+
+  function handleSelectMenuKeydown(event) {
+    if (!appState.selectMenuOpen) return;
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      moveSelectFocus(event.key === 'ArrowDown' ? 1 : -1);
+    } else if (event.key === 'Enter') {
+      event.preventDefault();
+      commitSelectFocus();
+    }
+  }
+
   function setSelectMenuOpen(open) {
     if (open && els.modelSelectTrigger.disabled) return;
     appState.selectMenuOpen = open;
     els.modelSelectMenu.hidden = !open;
     els.modelSelectTrigger.setAttribute('aria-expanded', open ? 'true' : 'false');
+    if (open) {
+      // 打开时把高亮放到当前已选项，无选中则落到首项，与原生下拉一致。
+      const options = getMenuOptions();
+      let initIndex = options.findIndex((li) => li.classList.contains('is-selected'));
+      if (initIndex === -1) initIndex = 0;
+      setSelectFocusIndex(options.length > 0 ? initIndex : -1);
+    } else {
+      setSelectFocusIndex(-1);
+    }
   }
 
   function setModelMode(mode) {
@@ -686,11 +748,10 @@
     els.modelSelectMenu.addEventListener('click', (event) => {
       const option = event.target.closest('.select-option');
       if (!option) return;
-      appState.selectedModelId = option.dataset.modelId || '';
-      renderModelSelectMenu();
-      setSelectMenuOpen(false);
-      showModalError('');
+      selectModelById(option.dataset.modelId || '');
     });
+
+    els.modelSelectMenu.addEventListener('keydown', handleSelectMenuKeydown);
 
     els.starGroup.addEventListener('click', (event) => {
       const btn = event.target.closest('.star-btn');
@@ -734,8 +795,10 @@
         if (!appState.selectMenuOpen) {
           event.preventDefault();
           setSelectMenuOpen(true);
+          return;
         }
       }
+      handleSelectMenuKeydown(event);
     });
   }
 

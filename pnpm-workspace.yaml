@@ -1,3 +1,9 @@
+allowBuilds:
+  electron-winstaller: true
 # pnpm 12 的包级设置文件；允许 electron 运行安装脚本下载二进制。
 onlyBuiltDependencies:
   - electron
+  - electron-winstaller
+# Electron Forge 打包要求：pnpm 需采用 hoisted 扁平 node_modules 布局，
+# 否则打包复制依赖时无法解析 pnpm 的符号链接结构。
+nodeLinker: hoisted

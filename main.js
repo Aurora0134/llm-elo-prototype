@@ -1,6 +1,6 @@
 'use strict';
 
-const { app, BrowserWindow, ipcMain } = require('electron');
+const { app, BrowserWindow, ipcMain, Menu } = require('electron');
 const path = require('node:path');
 const { createStore } = require('./store.js');
 const { computeStandings } = require('./engine/elo.js');
@@ -48,6 +48,8 @@ function createWindow() {
 }
 
 app.whenReady().then(() => {
+  // 界面为自绘风格，隐藏 Electron 默认菜单栏，符合简明风格。
+  Menu.setApplicationMenu(null);
   const store = createStore(app.getPath('userData'));
   registerIpcHandlers(store);
   createWindow();
