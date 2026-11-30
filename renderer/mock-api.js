@@ -221,100 +221,132 @@
     };
   }
 
+  // 与真实实现（store.js）对齐：录入/编辑共用同一套校验与「选已有/新建」
+  // 解析；先完成全部校验，再由调用方落定，任何一步失败都不改动模拟状态。
+  function normalizeInput(input) {
+    if (!input || typeof input !== 'object') {
+      throw new Error('提交内容格式不正确');
+    }
+    const hasModelId = typeof input.modelId === 'string' && input.modelId.trim() !== '';
+    const hasNewModelName = typeof input.newModelName === 'string' && input.newModelName.trim() !== '';
+    if (hasModelId === hasNewModelName) {
+      throw new Error('请选择已有模型或输入新模型名称');
+    }
+
+    // 与真实实现（store.js）对齐：模型与 Harness 均为「选已有/新建」二选一。
+    const hasHarnessId = typeof input.harnessId === 'string' && input.harnessId.trim() !== '';
+    const hasNewHarnessName = typeof input.newHarnessName === 'string' && input.newHarnessName.trim() !== '';
+    if (hasHarnessId === hasNewHarnessName) {
+      throw new Error('请选择已有 Harness 或输入新 Harness 名称');
+    }
+
+    // 与真实实现（store.js）对齐：难度/完成度必须为严格整数，不做字符串等隐式转换。
+    const difficulty = input.difficulty;
+    if (!Number.isInteger(difficulty) || difficulty < 1 || difficulty > 5) {
+      throw new Error('任务难度必须在 1 到 5 之间');
+    }
+
+    const completion = input.completion;
+    if (!Number.isInteger(completion) || completion < 1 || completion > 3) {
+      throw new Error('完成水平选择无效');
+    }
+
+    let model = null;
+    let modelId = '';
+    if (hasNewModelName) {
+      const cleanName = input.newModelName.trim();
+      const duplicate = state.models.some(
+        (m) => m.name.toLowerCase() === cleanName.toLowerCase()
+      );
+      if (duplicate) {
+        throw new Error('该模型名称已存在，请直接选择或更换名称');
+      }
+      model = {
+        id: 'm-' + nextModelSeq++,
+        name: cleanName,
+        createdAt: new Date().toISOString(),
+      };
+      modelId = model.id;
+    } else {
+      const existing = state.models.find((m) => m.id === input.modelId);
+      if (!existing) {
+        throw new Error('所选模型不存在');
+      }
+      modelId = existing.id;
+    }
+
+    let harness = null;
+    let harnessId = '';
+    if (hasNewHarnessName) {
+      const cleanHarnessName = input.newHarnessName.trim();
+      const harnessDuplicate = state.harnesses.some(
+        (h) => h.name.toLowerCase() === cleanHarnessName.toLowerCase()
+      );
+      if (harnessDuplicate) {
+        throw new Error('该 Harness 名称已存在，请直接选择或更换名称');
+      }
+      harness = {
+        id: 'h-' + nextHarnessSeq++,
+        name: cleanHarnessName,
+        createdAt: new Date().toISOString(),
+      };
+      harnessId = harness.id;
+    } else {
+      const existingHarness = state.harnesses.find((h) => h.id === input.harnessId);
+      if (!existingHarness) {
+        throw new Error('所选 Harness 不存在');
+      }
+      harnessId = existingHarness.id;
+    }
+
+    const noteText = typeof input.note === 'string' ? input.note.trim() : '';
+    return { model, modelId, harness, harnessId, difficulty, completion, noteText };
+  }
+
   window.api = {
     async getState() {
       return snapshot();
     },
 
     async addRecord(input) {
-      if (!input || typeof input !== 'object') {
-        throw new Error('提交内容格式不正确');
-      }
-      const hasModelId = typeof input.modelId === 'string' && input.modelId.trim() !== '';
-      const hasNewModelName = typeof input.newModelName === 'string' && input.newModelName.trim() !== '';
-      if (hasModelId === hasNewModelName) {
-        throw new Error('请选择已有模型或输入新模型名称');
-      }
-
-      // 与真实实现（store.js）对齐：模型与 Harness 均为「选已有/新建」二选一。
-      const hasHarnessId = typeof input.harnessId === 'string' && input.harnessId.trim() !== '';
-      const hasNewHarnessName = typeof input.newHarnessName === 'string' && input.newHarnessName.trim() !== '';
-      if (hasHarnessId === hasNewHarnessName) {
-        throw new Error('请选择已有 Harness 或输入新 Harness 名称');
-      }
-
-      // 与真实实现（store.js）对齐：难度/完成度必须为严格整数，不做字符串等隐式转换。
-      const difficulty = input.difficulty;
-      if (!Number.isInteger(difficulty) || difficulty < 1 || difficulty > 5) {
-        throw new Error('任务难度必须在 1 到 5 之间');
-      }
-
-      const completion = input.completion;
-      if (!Number.isInteger(completion) || completion < 1 || completion > 3) {
-        throw new Error('完成水平选择无效');
-      }
-
-      let targetModelId = '';
-      if (hasNewModelName) {
-        const cleanName = input.newModelName.trim();
-        const duplicate = state.models.some(
-          (m) => m.name.toLowerCase() === cleanName.toLowerCase()
-        );
-        if (duplicate) {
-          throw new Error('该模型名称已存在，请直接选择或更换名称');
-        }
-        const created = {
-          id: 'm-' + nextModelSeq++,
-          name: cleanName,
-          createdAt: new Date().toISOString(),
-        };
-        state.models.push(created);
-        targetModelId = created.id;
-      } else {
-        const existing = state.models.find((m) => m.id === input.modelId);
-        if (!existing) {
-          throw new Error('所选模型不存在');
-        }
-        targetModelId = existing.id;
-      }
-
-      let targetHarnessId = '';
-      if (hasNewHarnessName) {
-        const cleanHarnessName = input.newHarnessName.trim();
-        const harnessDuplicate = state.harnesses.some(
-          (h) => h.name.toLowerCase() === cleanHarnessName.toLowerCase()
-        );
-        if (harnessDuplicate) {
-          throw new Error('该 Harness 名称已存在，请直接选择或更换名称');
-        }
-        const createdHarness = {
-          id: 'h-' + nextHarnessSeq++,
-          name: cleanHarnessName,
-          createdAt: new Date().toISOString(),
-        };
-        state.harnesses.push(createdHarness);
-        targetHarnessId = createdHarness.id;
-      } else {
-        const existingHarness = state.harnesses.find((h) => h.id === input.harnessId);
-        if (!existingHarness) {
-          throw new Error('所选 Harness 不存在');
-        }
-        targetHarnessId = existingHarness.id;
-      }
-
-      const noteText = typeof input.note === 'string' ? input.note.trim() : '';
+      const normalized = normalizeInput(input);
+      if (normalized.model) state.models.push(normalized.model);
+      if (normalized.harness) state.harnesses.push(normalized.harness);
       const record = {
         id: 'r-' + nextRecordSeq++,
-        modelId: targetModelId,
-        harnessId: targetHarnessId,
-        difficulty,
-        completion,
+        modelId: normalized.modelId,
+        harnessId: normalized.harnessId,
+        difficulty: normalized.difficulty,
+        completion: normalized.completion,
         createdAt: new Date().toISOString(),
       };
-      if (noteText) {
-        record.note = noteText;
+      if (normalized.noteText) {
+        record.note = normalized.noteText;
       }
       state.records.push(record);
+      return snapshot();
+    },
+
+    async updateRecord(recordId, input) {
+      // 与真实实现（store.js）对齐：仅原位改写既有记录，id 与 createdAt 不变。
+      const target = typeof recordId === 'string'
+        ? state.records.find((r) => r.id === recordId)
+        : null;
+      if (!target) {
+        throw new Error('记录不存在或已被删除，请刷新后重试');
+      }
+      const normalized = normalizeInput(input);
+      if (normalized.model) state.models.push(normalized.model);
+      if (normalized.harness) state.harnesses.push(normalized.harness);
+      target.modelId = normalized.modelId;
+      target.harnessId = normalized.harnessId;
+      target.difficulty = normalized.difficulty;
+      target.completion = normalized.completion;
+      if (normalized.noteText) {
+        target.note = normalized.noteText;
+      } else {
+        delete target.note;
+      }
       return snapshot();
     },
 

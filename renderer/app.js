@@ -34,6 +34,7 @@
     completion: 0,
     submitting: false,
     highlightedNodeId: '',
+    editingRecordId: '',
   };
 
   const els = {
@@ -55,6 +56,7 @@
 
     modalBackdrop: document.getElementById('entry-modal-backdrop'),
     modalDialog: document.getElementById('entry-modal'),
+    modalTitle: document.getElementById('modal-title'),
     btnCloseModal: document.getElementById('btn-close-modal'),
     btnCancelModal: document.getElementById('btn-cancel-modal'),
     btnSubmitModal: document.getElementById('btn-submit-modal'),
@@ -401,13 +403,19 @@
 
       const actionCell = document.createElement('span');
       actionCell.className = 'hcol-action';
+      const editBtn = document.createElement('button');
+      editBtn.type = 'button';
+      editBtn.className = 'btn-edit';
+      editBtn.textContent = '编辑';
+      editBtn.dataset.action = 'edit-record';
+      editBtn.dataset.recordId = rec.id;
       const delBtn = document.createElement('button');
       delBtn.type = 'button';
       delBtn.className = 'btn-delete';
       delBtn.textContent = '删除';
       delBtn.dataset.action = 'delete-record';
       delBtn.dataset.recordId = rec.id;
-      actionCell.appendChild(delBtn);
+      actionCell.append(editBtn, delBtn);
 
       row.append(timeCell, modelCell, harnessCell, diffCell, compCell, noteCell, actionCell);
       fragment.appendChild(row);
@@ -682,14 +690,28 @@
     }
   }
 
-  function resetModalForm() {
+  // record 为空时按新建录入重置；携带记录时进入编辑模式，回填该条当前值。
+  // 模型/Harness 一律以「选已有」回填，实体已缺失（幽灵引用）时退化为待选。
+  function resetModalForm(record) {
     showModalError('');
     appState.difficulty = 3;
     appState.hoverDifficulty = 0;
     appState.completion = 0;
+    appState.editingRecordId = '';
     els.newModelInput.value = '';
     els.newHarnessInput.value = '';
     els.noteInput.value = '';
+
+    if (record) {
+      appState.editingRecordId = record.id;
+      const hasModel = appState.data.models.some((m) => m.id === record.modelId);
+      const hasHarness = appState.data.harnesses.some((h) => h.id === record.harnessId);
+      appState.selectedModelId = hasModel ? record.modelId : '';
+      appState.selectedHarnessId = hasHarness ? record.harnessId : '';
+      appState.difficulty = record.difficulty;
+      appState.completion = record.completion;
+      els.noteInput.value = typeof record.note === 'string' ? record.note : '';
+    }
 
     resetEntityField('model');
     resetEntityField('harness');
@@ -700,9 +722,10 @@
     renderCompletionButtons();
   }
 
-  function openEntryModal() {
+  function openEntryModal(record) {
     lastFocusedBeforeModal = document.activeElement;
-    resetModalForm();
+    resetModalForm(record);
+    els.modalTitle.textContent = record ? '编辑记录' : '录入结果';
     appState.modalOpen = true;
     els.modalBackdrop.classList.add('is-open');
     els.modalBackdrop.setAttribute('aria-hidden', 'false');
@@ -792,22 +815,27 @@
     }
 
     const prevRecordIds = new Set(appState.data.records.map((r) => r.id));
+    const editingId = appState.editingRecordId;
 
     appState.submitting = true;
     els.btnSubmitModal.disabled = true;
     els.btnSubmitModal.textContent = '提交中…';
 
     try {
-      const nextState = await window.api.addRecord(payload);
+      const nextState = editingId
+        ? await window.api.updateRecord(editingId, payload)
+        : await window.api.addRecord(payload);
       appState.data = nextState;
 
-      // 识别刚录入记录对应的节点（模型 + Harness）以执行高亮渐隐，
+      // 识别本次落定记录对应的节点（模型 + Harness）以执行高亮渐隐，
       // 并让两字段下次默认选中刚用过的条目。
-      const addedRecord = nextState.records.find((r) => !prevRecordIds.has(r.id));
-      if (addedRecord) {
-        appState.highlightedNodeId = nodeKey(addedRecord.modelId, addedRecord.harnessId);
-        appState.selectedModelId = addedRecord.modelId;
-        appState.selectedHarnessId = addedRecord.harnessId;
+      const settledRecord = editingId
+        ? nextState.records.find((r) => r.id === editingId)
+        : nextState.records.find((r) => !prevRecordIds.has(r.id));
+      if (settledRecord) {
+        appState.highlightedNodeId = nodeKey(settledRecord.modelId, settledRecord.harnessId);
+        appState.selectedModelId = settledRecord.modelId;
+        appState.selectedHarnessId = settledRecord.harnessId;
       }
 
       closeEntryModal();
@@ -815,6 +843,11 @@
         switchView('leaderboard');
       }
       renderAll();
+      if (editingId) {
+        // 编辑入口在历史行：原焦点按钮已随重渲染替换，焦点落位到头部
+        // 「历史记录」切换钮，避免键盘焦点滞留 body。
+        els.btnToggleView.focus();
+      }
     } catch (err) {
       showModalError(extractErrorMessage(err));
     } finally {
@@ -822,6 +855,14 @@
       els.btnSubmitModal.disabled = false;
       els.btnSubmitModal.textContent = '确认';
     }
+  }
+
+  function handleEditRecord(recordId) {
+    if (!recordId) return;
+    showPageError('');
+    const record = appState.data.records.find((r) => r.id === recordId);
+    if (!record) return;
+    openEntryModal(record);
   }
 
   async function handleDeleteRecord(recordId, triggerBtn) {
@@ -948,9 +989,14 @@
     els.entryForm.addEventListener('submit', handleFormSubmit);
 
     els.historyBody.addEventListener('click', (event) => {
-      const btn = event.target.closest('[data-action="delete-record"]');
-      if (!btn) return;
-      handleDeleteRecord(btn.dataset.recordId, btn);
+      const editBtn = event.target.closest('[data-action="edit-record"]');
+      if (editBtn) {
+        handleEditRecord(editBtn.dataset.recordId);
+        return;
+      }
+      const delBtn = event.target.closest('[data-action="delete-record"]');
+      if (!delBtn) return;
+      handleDeleteRecord(delBtn.dataset.recordId, delBtn);
     });
   }
 
