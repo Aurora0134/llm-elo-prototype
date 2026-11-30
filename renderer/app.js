@@ -22,18 +22,18 @@
   };
 
   const appState = {
-    data: { models: [], records: [], standings: [] },
+    data: { models: [], harnesses: [], records: [], standings: [] },
     currentView: 'leaderboard',
     modalOpen: false,
     modelMode: 'select', // 'select' | 'new'
+    harnessMode: 'select', // 'select' | 'new'
     selectedModelId: '',
+    selectedHarnessId: '',
     difficulty: 3,
     hoverDifficulty: 0,
     completion: 0,
     submitting: false,
-    selectMenuOpen: false,
-    selectFocusIndex: -1,
-    highlightedModelId: '',
+    highlightedNodeId: '',
   };
 
   const els = {
@@ -64,13 +64,13 @@
     tabNewModel: document.getElementById('tab-new-model'),
     panelSelectModel: document.getElementById('panel-select-model'),
     panelNewModel: document.getElementById('panel-new-model'),
-
-    modelSelectWrapper: document.getElementById('model-select-wrapper'),
-    modelSelectTrigger: document.getElementById('model-select-trigger'),
-    modelSelectValue: document.getElementById('model-select-value'),
-    modelSelectMenu: document.getElementById('model-select-menu'),
-    noModelsHint: document.getElementById('no-models-hint'),
     newModelInput: document.getElementById('new-model-input'),
+
+    tabSelectHarness: document.getElementById('tab-select-harness'),
+    tabNewHarness: document.getElementById('tab-new-harness'),
+    panelSelectHarness: document.getElementById('panel-select-harness'),
+    panelNewHarness: document.getElementById('panel-new-harness'),
+    newHarnessInput: document.getElementById('new-harness-input'),
 
     starGroup: document.getElementById('star-group'),
     difficultyCaption: document.getElementById('difficulty-caption'),
@@ -81,6 +81,12 @@
 
   let highlightTimer = null;
   let lastFocusedBeforeModal = null;
+
+  // 排行榜节点键：排位单位是 (模型, Harness) 组合，行的复用、位移动画与
+  // 提交后的高亮都以该组合为键，而非单一模型。
+  function nodeKey(modelId, harnessId) {
+    return `${modelId}::${harnessId}`;
+  }
 
   function prefersReducedMotion() {
     return window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -159,8 +165,9 @@
   }
 
   function renderLeaderboard() {
-    const { models, standings } = appState.data;
+    const { models, harnesses, standings } = appState.data;
     const modelMap = new Map(models.map((m) => [m.id, m]));
+    const harnessMap = new Map(harnesses.map((h) => [h.id, h]));
     const hasRows = standings.length > 0;
 
     els.boardHead.hidden = !hasRows;
@@ -173,14 +180,14 @@
 
     // 记录旧行坐标用于 FLIP 位移动画
     const prevTopMap = new Map();
-    const existingRows = els.boardBody.querySelectorAll('.board-row[data-model-id]');
+    const existingRows = els.boardBody.querySelectorAll('.board-row[data-node-id]');
     existingRows.forEach((row) => {
-      prevTopMap.set(row.dataset.modelId, row.getBoundingClientRect().top);
+      prevTopMap.set(row.dataset.nodeId, row.getBoundingClientRect().top);
     });
 
     const rowMap = new Map();
     existingRows.forEach((row) => {
-      rowMap.set(row.dataset.modelId, row);
+      rowMap.set(row.dataset.nodeId, row);
     });
 
     const fragment = document.createDocumentFragment();
@@ -189,18 +196,21 @@
     standings.forEach((entry, index) => {
       const model = modelMap.get(entry.modelId);
       const modelName = model ? model.name : '未知模型';
+      const harness = harnessMap.get(entry.harnessId);
+      const harnessName = harness ? harness.name : '未知 Harness';
+      const key = nodeKey(entry.modelId, entry.harnessId);
       const rank = index + 1;
       const roundedScore = Math.round(entry.score);
       const played = entry.played;
       const roundedDelta = Math.round(entry.lastDelta || 0);
 
-      let row = rowMap.get(entry.modelId);
+      let row = rowMap.get(key);
       if (!row) {
-        newRowIds.add(entry.modelId);
+        newRowIds.add(key);
         row = document.createElement('div');
         row.className = 'board-row';
         row.setAttribute('role', 'row');
-        row.dataset.modelId = entry.modelId;
+        row.dataset.nodeId = key;
 
         const rankCell = document.createElement('span');
         rankCell.className = 'col-rank';
@@ -212,7 +222,9 @@
         modelCell.className = 'col-model';
         const nameEl = document.createElement('span');
         nameEl.className = 'model-name';
-        modelCell.appendChild(nameEl);
+        const harnessEl = document.createElement('span');
+        harnessEl.className = 'harness-tag';
+        modelCell.append(nameEl, harnessEl);
 
         const scoreCell = document.createElement('span');
         scoreCell.className = 'col-score';
@@ -239,6 +251,10 @@
       const nameEl = row.querySelector('.model-name');
       nameEl.textContent = modelName;
       nameEl.title = modelName;
+
+      const harnessEl = row.querySelector('.harness-tag');
+      harnessEl.textContent = harnessName;
+      harnessEl.title = harnessName;
 
       row.querySelector('.score-value').textContent = String(roundedScore);
       row.querySelector('.played-value').textContent = String(played);
@@ -268,9 +284,9 @@
 
     // FLIP 位移动画与新行入场
     if (!prefersReducedMotion() && prevTopMap.size > 0) {
-      const updatedRows = els.boardBody.querySelectorAll('.board-row[data-model-id]');
+      const updatedRows = els.boardBody.querySelectorAll('.board-row[data-node-id]');
       updatedRows.forEach((row) => {
-        const id = row.dataset.modelId;
+        const id = row.dataset.nodeId;
         if (newRowIds.has(id)) {
           row.classList.add('is-row-enter');
           row.addEventListener(
@@ -304,8 +320,10 @@
       });
     }
 
-    if (appState.highlightedModelId) {
-      const targetRow = els.boardBody.querySelector(`.board-row[data-model-id="${CSS.escape(appState.highlightedModelId)}"]`);
+    if (appState.highlightedNodeId) {
+      const targetRow = els.boardBody.querySelector(
+        `.board-row[data-node-id="${CSS.escape(appState.highlightedNodeId)}"]`
+      );
       if (targetRow) {
         targetRow.classList.remove('is-highlighted');
         void targetRow.offsetWidth;
@@ -313,15 +331,16 @@
       }
       if (highlightTimer) clearTimeout(highlightTimer);
       highlightTimer = setTimeout(() => {
-        appState.highlightedModelId = '';
+        appState.highlightedNodeId = '';
         if (targetRow) targetRow.classList.remove('is-highlighted');
       }, 1150);
     }
   }
 
   function renderHistory() {
-    const { models, records } = appState.data;
+    const { models, harnesses, records } = appState.data;
     const modelMap = new Map(models.map((m) => [m.id, m.name]));
+    const harnessMap = new Map(harnesses.map((h) => [h.id, h.name]));
     const hasRows = records.length > 0;
 
     els.historyHead.hidden = !hasRows;
@@ -347,6 +366,12 @@
       const name = modelMap.get(rec.modelId) || '未知模型';
       modelCell.textContent = name;
       modelCell.title = name;
+
+      const harnessCell = document.createElement('span');
+      harnessCell.className = 'hcol-harness';
+      const harnessName = harnessMap.get(rec.harnessId) || '未知 Harness';
+      harnessCell.textContent = harnessName;
+      harnessCell.title = harnessName;
 
       const diffCell = document.createElement('span');
       diffCell.className = 'hcol-diff';
@@ -380,7 +405,7 @@
       delBtn.dataset.recordId = rec.id;
       actionCell.appendChild(delBtn);
 
-      row.append(timeCell, modelCell, diffCell, compCell, noteCell, actionCell);
+      row.append(timeCell, modelCell, harnessCell, diffCell, compCell, noteCell, actionCell);
       fragment.appendChild(row);
     }
 
@@ -421,125 +446,190 @@
     }, 150);
   }
 
-  /* 自定义下拉菜单 */
-  function renderModelSelectMenu() {
-    const models = appState.data.models;
-    els.modelSelectMenu.innerHTML = '';
+  /* 自定义下拉菜单（模型与 Harness 共用同一组件逻辑） */
+  // 每个录入字段一个实例，各持开关与键盘焦点状态；行为与单字段版一致：
+  // 打开时高亮当前已选项（无则首项），Enter/点击选中后收起并把焦点还给触发按钮。
+  function createSelectField(config) {
+    const state = { open: false, focusIndex: -1 };
 
-    if (models.length === 0) {
-      els.modelSelectTrigger.disabled = true;
-      els.noModelsHint.hidden = false;
-      els.modelSelectValue.textContent = '暂无模型';
-      els.modelSelectValue.classList.add('is-placeholder');
-      return;
+    function options() {
+      return Array.from(config.menu.querySelectorAll('.select-option'));
     }
 
-    els.modelSelectTrigger.disabled = false;
-    els.noModelsHint.hidden = true;
+    function render() {
+      const items = config.getItems();
+      config.menu.innerHTML = '';
 
-    const selected = models.find((m) => m.id === appState.selectedModelId);
-    if (selected) {
-      els.modelSelectValue.textContent = selected.name;
-      els.modelSelectValue.classList.remove('is-placeholder');
-    } else {
-      els.modelSelectValue.textContent = '请选择模型';
-      els.modelSelectValue.classList.add('is-placeholder');
+      if (items.length === 0) {
+        config.trigger.disabled = true;
+        config.hintEl.hidden = false;
+        config.valueEl.textContent = config.emptyText;
+        config.valueEl.classList.add('is-placeholder');
+        return;
+      }
+
+      config.trigger.disabled = false;
+      config.hintEl.hidden = true;
+
+      const selected = items.find((e) => e.id === config.getSelectedId());
+      if (selected) {
+        config.valueEl.textContent = selected.name;
+        config.valueEl.classList.remove('is-placeholder');
+      } else {
+        config.valueEl.textContent = config.placeholder;
+        config.valueEl.classList.add('is-placeholder');
+      }
+
+      const fragment = document.createDocumentFragment();
+      for (const item of items) {
+        const li = document.createElement('li');
+        li.className = 'select-option' + (item.id === config.getSelectedId() ? ' is-selected' : '');
+        li.setAttribute('role', 'option');
+        li.setAttribute('aria-selected', item.id === config.getSelectedId() ? 'true' : 'false');
+        li.tabIndex = -1;
+        li.dataset.itemId = item.id;
+        li.textContent = item.name;
+        fragment.appendChild(li);
+      }
+      config.menu.appendChild(fragment);
     }
 
-    const fragment = document.createDocumentFragment();
-    for (const model of models) {
-      const li = document.createElement('li');
-      li.className = 'select-option' + (model.id === appState.selectedModelId ? ' is-selected' : '');
-      li.setAttribute('role', 'option');
-      li.setAttribute('aria-selected', model.id === appState.selectedModelId ? 'true' : 'false');
-      li.tabIndex = -1;
-      li.dataset.modelId = model.id;
-      li.textContent = model.name;
-      fragment.appendChild(li);
+    // 键盘高亮与选中态分离：is-focused 表示键盘/悬停焦点，aria-selected 仍只表示已选中项。
+    function setFocusIndex(index) {
+      state.focusIndex = index;
+      const opts = options();
+      opts.forEach((li, i) => {
+        li.classList.toggle('is-focused', i === index);
+      });
+      if (index >= 0 && opts[index]) {
+        opts[index].scrollIntoView({ block: 'nearest' });
+      }
     }
-    els.modelSelectMenu.appendChild(fragment);
-  }
 
-  function getMenuOptions() {
-    return Array.from(els.modelSelectMenu.querySelectorAll('.select-option'));
-  }
-
-  // 键盘高亮与选中态分离：is-focused 表示键盘/悬停焦点，aria-selected 仍只表示已选中项。
-  function setSelectFocusIndex(index) {
-    appState.selectFocusIndex = index;
-    const options = getMenuOptions();
-    options.forEach((li, i) => {
-      li.classList.toggle('is-focused', i === index);
-    });
-    if (index >= 0 && options[index]) {
-      options[index].scrollIntoView({ block: 'nearest' });
+    function moveFocus(delta) {
+      const count = options().length;
+      if (count === 0) return;
+      let next = state.focusIndex + delta;
+      if (next < 0) next = 0;
+      if (next > count - 1) next = count - 1;
+      setFocusIndex(next);
     }
-  }
 
-  function moveSelectFocus(delta) {
-    const count = getMenuOptions().length;
-    if (count === 0) return;
-    let next = appState.selectFocusIndex + delta;
-    if (next < 0) next = 0;
-    if (next > count - 1) next = count - 1;
-    setSelectFocusIndex(next);
-  }
-
-  function commitSelectFocus() {
-    const options = getMenuOptions();
-    const target = appState.selectFocusIndex >= 0 ? options[appState.selectFocusIndex] : null;
-    if (!target) return;
-    selectModelById(target.dataset.modelId || '');
-  }
-
-  function selectModelById(modelId) {
-    appState.selectedModelId = modelId;
-    renderModelSelectMenu();
-    setSelectMenuOpen(false);
-    showModalError('');
-    els.modelSelectTrigger.focus();
-  }
-
-  function handleSelectMenuKeydown(event) {
-    if (!appState.selectMenuOpen) return;
-    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-      event.preventDefault();
-      moveSelectFocus(event.key === 'ArrowDown' ? 1 : -1);
-    } else if (event.key === 'Enter') {
-      event.preventDefault();
-      commitSelectFocus();
+    function pickOption(id) {
+      config.onPick(id);
+      render();
+      setOpen(false);
+      showModalError('');
+      config.trigger.focus();
     }
-  }
 
-  function setSelectMenuOpen(open) {
-    if (open && els.modelSelectTrigger.disabled) return;
-    appState.selectMenuOpen = open;
-    els.modelSelectMenu.hidden = !open;
-    els.modelSelectTrigger.setAttribute('aria-expanded', open ? 'true' : 'false');
-    if (open) {
-      // 打开时把高亮放到当前已选项，无选中则落到首项，与原生下拉一致。
-      const options = getMenuOptions();
-      let initIndex = options.findIndex((li) => li.classList.contains('is-selected'));
-      if (initIndex === -1) initIndex = 0;
-      setSelectFocusIndex(options.length > 0 ? initIndex : -1);
-    } else {
-      setSelectFocusIndex(-1);
+    function commitFocus() {
+      const opts = options();
+      const target = state.focusIndex >= 0 ? opts[state.focusIndex] : null;
+      if (!target) return;
+      pickOption(target.dataset.itemId || '');
     }
+
+    function isOpen() {
+      return state.open;
+    }
+
+    function setOpen(open) {
+      if (open && config.trigger.disabled) return;
+      state.open = open;
+      config.menu.hidden = !open;
+      config.trigger.setAttribute('aria-expanded', open ? 'true' : 'false');
+      if (open) {
+        // 打开时把高亮放到当前已选项，无选中则落到首项，与原生下拉一致。
+        const opts = options();
+        let initIndex = opts.findIndex((li) => li.classList.contains('is-selected'));
+        if (initIndex === -1) initIndex = 0;
+        setFocusIndex(opts.length > 0 ? initIndex : -1);
+      } else {
+        setFocusIndex(-1);
+      }
+    }
+
+    function handleKeydown(event) {
+      if (!state.open) return;
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        event.preventDefault();
+        moveFocus(event.key === 'ArrowDown' ? 1 : -1);
+      } else if (event.key === 'Enter') {
+        event.preventDefault();
+        commitFocus();
+      }
+    }
+
+    function contains(target) {
+      return config.wrapper.contains(target);
+    }
+
+    function focusTrigger() {
+      config.trigger.focus();
+    }
+
+    return {
+      render,
+      isOpen,
+      setOpen,
+      pickOption,
+      handleKeydown,
+      contains,
+      focusTrigger,
+      triggerEl: config.trigger,
+      menuEl: config.menu,
+    };
   }
 
-  function setModelMode(mode) {
-    appState.modelMode = mode;
-    setSelectMenuOpen(false);
+  const selectFields = {
+    model: createSelectField({
+      trigger: document.getElementById('model-select-trigger'),
+      menu: document.getElementById('model-select-menu'),
+      wrapper: document.getElementById('model-select-wrapper'),
+      valueEl: document.getElementById('model-select-value'),
+      hintEl: document.getElementById('no-models-hint'),
+      getItems: () => appState.data.models,
+      getSelectedId: () => appState.selectedModelId,
+      onPick: (id) => { appState.selectedModelId = id; },
+      placeholder: '请选择模型',
+      emptyText: '暂无模型',
+    }),
+    harness: createSelectField({
+      trigger: document.getElementById('harness-select-trigger'),
+      menu: document.getElementById('harness-select-menu'),
+      wrapper: document.getElementById('harness-select-wrapper'),
+      valueEl: document.getElementById('harness-select-value'),
+      hintEl: document.getElementById('no-harnesses-hint'),
+      getItems: () => appState.data.harnesses,
+      getSelectedId: () => appState.selectedHarnessId,
+      onPick: (id) => { appState.selectedHarnessId = id; },
+      placeholder: '请选择 Harness',
+      emptyText: '暂无 Harness',
+    }),
+  };
+
+  // 分段切换（选择 / 新建）：模型与 Harness 两个录入字段共用同一交互。
+  function setEntityMode(kind, mode) {
+    if (kind === 'model') appState.modelMode = mode;
+    else appState.harnessMode = mode;
+    selectFields[kind].setOpen(false);
     const isSelect = mode === 'select';
-    els.tabSelectModel.classList.toggle('is-active', isSelect);
-    els.tabSelectModel.setAttribute('aria-selected', isSelect ? 'true' : 'false');
-    els.tabNewModel.classList.toggle('is-active', !isSelect);
-    els.tabNewModel.setAttribute('aria-selected', !isSelect ? 'true' : 'false');
-    els.panelSelectModel.hidden = !isSelect;
-    els.panelNewModel.hidden = isSelect;
+    const tabSelect = kind === 'model' ? els.tabSelectModel : els.tabSelectHarness;
+    const tabNew = kind === 'model' ? els.tabNewModel : els.tabNewHarness;
+    const panelSelect = kind === 'model' ? els.panelSelectModel : els.panelSelectHarness;
+    const panelNew = kind === 'model' ? els.panelNewModel : els.panelNewHarness;
+
+    tabSelect.classList.toggle('is-active', isSelect);
+    tabSelect.setAttribute('aria-selected', isSelect ? 'true' : 'false');
+    tabNew.classList.toggle('is-active', !isSelect);
+    tabNew.setAttribute('aria-selected', !isSelect ? 'true' : 'false');
+    panelSelect.hidden = !isSelect;
+    panelNew.hidden = isSelect;
 
     if (!isSelect) {
-      requestAnimationFrame(() => els.newModelInput.focus());
+      const input = kind === 'model' ? els.newModelInput : els.newHarnessInput;
+      requestAnimationFrame(() => input.focus());
     }
   }
 
@@ -568,27 +658,40 @@
     });
   }
 
+  // 打开弹窗时按字段重置：有可选条目默认「选择」并保留仍有效的选中项，
+  // 否则清空选中并切到「新建」。模型与 Harness 互不影响。
+  function resetEntityField(kind) {
+    const items = kind === 'model' ? appState.data.models : appState.data.harnesses;
+    const hasItems = items.length > 0;
+    if (hasItems) {
+      const selectedId = kind === 'model' ? appState.selectedModelId : appState.selectedHarnessId;
+      const validSelection = items.some((e) => e.id === selectedId);
+      if (!validSelection) {
+        if (kind === 'model') appState.selectedModelId = '';
+        else appState.selectedHarnessId = '';
+      }
+      setEntityMode(kind, 'select');
+    } else {
+      if (kind === 'model') appState.selectedModelId = '';
+      else appState.selectedHarnessId = '';
+      setEntityMode(kind, 'new');
+    }
+  }
+
   function resetModalForm() {
     showModalError('');
     appState.difficulty = 3;
     appState.hoverDifficulty = 0;
     appState.completion = 0;
     els.newModelInput.value = '';
+    els.newHarnessInput.value = '';
     els.noteInput.value = '';
 
-    const hasModels = appState.data.models.length > 0;
-    if (hasModels) {
-      const validSelection = appState.data.models.some((m) => m.id === appState.selectedModelId);
-      if (!validSelection) {
-        appState.selectedModelId = '';
-      }
-      setModelMode('select');
-    } else {
-      appState.selectedModelId = '';
-      setModelMode('new');
-    }
+    resetEntityField('model');
+    resetEntityField('harness');
 
-    renderModelSelectMenu();
+    selectFields.model.render();
+    selectFields.harness.render();
     renderDifficultyStars();
     renderCompletionButtons();
   }
@@ -615,14 +718,15 @@
       if (appState.modelMode === 'new') {
         els.newModelInput.focus();
       } else {
-        els.modelSelectTrigger.focus();
+        selectFields.model.focusTrigger();
       }
     }, 30);
   }
 
   function closeEntryModal() {
     if (!appState.modalOpen) return;
-    setSelectMenuOpen(false);
+    selectFields.model.setOpen(false);
+    selectFields.harness.setOpen(false);
     appState.modalOpen = false;
     els.modalBackdrop.classList.remove('is-open');
     els.modalBackdrop.setAttribute('aria-hidden', 'true');
@@ -657,6 +761,22 @@
       payload.newModelName = newName;
     }
 
+    if (appState.harnessMode === 'select') {
+      if (!appState.selectedHarnessId) {
+        showModalError('请选择 Harness，或切换至「新建 Harness」。');
+        return;
+      }
+      payload.harnessId = appState.selectedHarnessId;
+    } else {
+      const newHarnessName = els.newHarnessInput.value.trim();
+      if (!newHarnessName) {
+        showModalError('请输入新 Harness 名称。');
+        els.newHarnessInput.focus();
+        return;
+      }
+      payload.newHarnessName = newHarnessName;
+    }
+
     if (!payload.completion) {
       showModalError('请选择完成水平。');
       return;
@@ -677,11 +797,13 @@
       const nextState = await window.api.addRecord(payload);
       appState.data = nextState;
 
-      // 识别刚录入记录对应的模型以执行高亮渐隐
+      // 识别刚录入记录对应的节点（模型 + Harness）以执行高亮渐隐，
+      // 并让两字段下次默认选中刚用过的条目。
       const addedRecord = nextState.records.find((r) => !prevRecordIds.has(r.id));
       if (addedRecord) {
-        appState.highlightedModelId = addedRecord.modelId;
+        appState.highlightedNodeId = nodeKey(addedRecord.modelId, addedRecord.harnessId);
         appState.selectedModelId = addedRecord.modelId;
+        appState.selectedHarnessId = addedRecord.harnessId;
       }
 
       closeEntryModal();
@@ -706,12 +828,40 @@
     try {
       const nextState = await window.api.deleteRecord(recordId);
       appState.data = nextState;
-      appState.highlightedModelId = '';
+      appState.highlightedNodeId = '';
       renderAll();
     } catch (err) {
       showPageError(extractErrorMessage(err));
       triggerBtn.disabled = false;
     }
+  }
+
+  function bindSelectField(kind) {
+    const field = selectFields[kind];
+
+    field.triggerEl.addEventListener('click', () => {
+      field.setOpen(!field.isOpen());
+    });
+
+    field.menuEl.addEventListener('click', (event) => {
+      const option = event.target.closest('.select-option');
+      if (!option) return;
+      // 点击选项等价于键盘 Enter：选中、收起、清错、焦点回到触发按钮。
+      field.pickOption(option.dataset.itemId || '');
+    });
+
+    field.menuEl.addEventListener('keydown', (event) => field.handleKeydown(event));
+
+    field.triggerEl.addEventListener('keydown', (event) => {
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp' || event.key === 'Enter' || event.key === ' ') {
+        if (!field.isOpen()) {
+          event.preventDefault();
+          field.setOpen(true);
+          return;
+        }
+      }
+      field.handleKeydown(event);
+    });
   }
 
   function bindEvents() {
@@ -732,10 +882,13 @@
 
     document.addEventListener('keydown', (event) => {
       if (event.key === 'Escape') {
-        if (appState.selectMenuOpen) {
-          setSelectMenuOpen(false);
-          els.modelSelectTrigger.focus();
-          return;
+        // 先收起展开的下拉（任意字段），均未展开时才关闭弹窗。
+        for (const field of [selectFields.model, selectFields.harness]) {
+          if (field.isOpen()) {
+            field.setOpen(false);
+            field.focusTrigger();
+            return;
+          }
         }
         if (appState.modalOpen) {
           closeEntryModal();
@@ -744,25 +897,20 @@
     });
 
     document.addEventListener('click', (event) => {
-      if (appState.selectMenuOpen && !els.modelSelectWrapper.contains(event.target)) {
-        setSelectMenuOpen(false);
+      for (const field of [selectFields.model, selectFields.harness]) {
+        if (field.isOpen() && !field.contains(event.target)) {
+          field.setOpen(false);
+        }
       }
     });
 
-    els.tabSelectModel.addEventListener('click', () => setModelMode('select'));
-    els.tabNewModel.addEventListener('click', () => setModelMode('new'));
+    els.tabSelectModel.addEventListener('click', () => setEntityMode('model', 'select'));
+    els.tabNewModel.addEventListener('click', () => setEntityMode('model', 'new'));
+    els.tabSelectHarness.addEventListener('click', () => setEntityMode('harness', 'select'));
+    els.tabNewHarness.addEventListener('click', () => setEntityMode('harness', 'new'));
 
-    els.modelSelectTrigger.addEventListener('click', () => {
-      setSelectMenuOpen(!appState.selectMenuOpen);
-    });
-
-    els.modelSelectMenu.addEventListener('click', (event) => {
-      const option = event.target.closest('.select-option');
-      if (!option) return;
-      selectModelById(option.dataset.modelId || '');
-    });
-
-    els.modelSelectMenu.addEventListener('keydown', handleSelectMenuKeydown);
+    bindSelectField('model');
+    bindSelectField('harness');
 
     els.starGroup.addEventListener('click', (event) => {
       const btn = event.target.closest('.star-btn');
@@ -799,17 +947,6 @@
       const btn = event.target.closest('[data-action="delete-record"]');
       if (!btn) return;
       handleDeleteRecord(btn.dataset.recordId, btn);
-    });
-
-    els.modelSelectTrigger.addEventListener('keydown', (event) => {
-      if (event.key === 'ArrowDown' || event.key === 'ArrowUp' || event.key === 'Enter' || event.key === ' ') {
-        if (!appState.selectMenuOpen) {
-          event.preventDefault();
-          setSelectMenuOpen(true);
-          return;
-        }
-      }
-      handleSelectMenuKeydown(event);
     });
   }
 

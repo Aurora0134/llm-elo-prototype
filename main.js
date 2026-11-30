@@ -5,12 +5,13 @@ const path = require('node:path');
 const { createStore } = require('./store.js');
 const { computeStandings } = require('./engine/elo.js');
 
-// 排位分不落盘：每次从 { models, records } 全量重算后随状态一并返回。
+// 排位分不落盘：每次从 { models, harnesses, records } 全量重算后随状态一并返回。
 function toAppState(persisted) {
   return {
     models: persisted.models,
+    harnesses: persisted.harnesses,
     records: persisted.records,
-    standings: computeStandings(persisted.models, persisted.records),
+    standings: computeStandings(persisted.models, persisted.harnesses, persisted.records),
   };
 }
 

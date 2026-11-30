@@ -387,6 +387,23 @@ input:focus-visible,
   white-space: nowrap;
 }
 
+/* 排行榜行内 Harness 副标签：节点 = 模型 + Harness */
+.harness-tag {
+  display: inline-block;
+  max-width: 100%;
+  margin-top: 3px;
+  padding: 0 8px;
+  border-radius: var(--radius-pill);
+  background-color: var(--bg-subtle);
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.7;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .col-score,
 .col-played,
 .col-delta {
@@ -436,7 +453,7 @@ input:focus-visible,
 .history-head,
 .history-row {
   display: grid;
-  grid-template-columns: 128px minmax(120px, 1.1fr) 92px 86px minmax(130px, 1.4fr) 68px;
+  grid-template-columns: 128px minmax(110px, 1.1fr) minmax(110px, 1fr) 92px 86px minmax(120px, 1.3fr) 68px;
   align-items: center;
   column-gap: 12px;
   padding-left: 20px;
@@ -477,6 +494,14 @@ input:focus-visible,
 .hcol-model {
   font-weight: 500;
   color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hcol-harness {
+  font-size: 13px;
+  color: var(--text-secondary);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -963,7 +988,7 @@ input:focus-visible,
 
   .history-head,
   .history-row {
-    grid-template-columns: 104px minmax(90px, 1fr) 78px 74px minmax(80px, 1fr) 56px;
+    grid-template-columns: 104px minmax(84px, 1fr) minmax(84px, 1fr) 78px 74px minmax(72px, 1fr) 56px;
     column-gap: 8px;
     padding-left: 14px;
     padding-right: 14px;

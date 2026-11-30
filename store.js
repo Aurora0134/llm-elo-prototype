@@ -1,11 +1,11 @@
 'use strict';
 
-// 本地状态存取：数据目录下的 state.json，内容 { models, records }。
+// 本地状态存取：数据目录下的 state.json，内容 { models, harnesses, records }。
 //
 // 设计约定：
 // - 不依赖 electron：数据目录由创建方注入（主进程传 app.getPath('userData')，
 //   单测传临时目录），因此可在纯 Node 环境下测试。
-// - 排位分不落盘：standings 由主进程每次用 engine/elo.js 从 { models, records } 重算。
+// - 排位分不落盘：standings 由主进程每次用 engine/elo.js 从 { models, harnesses, records } 重算。
 // - 录入校验在本层完成，失败抛 Error（中文、面向用户），由 IPC 层转为 reject。
 // - 原子写：先写同目录临时文件，再 rename 覆盖 state.json，避免半截文件。
 // - 所有操作经内部队列串行执行，避免并发读写交错。
@@ -28,6 +28,12 @@ const MSG_MODEL_NOT_FOUND = '所选模型不存在，请刷新后重试';
 const MSG_MODEL_NAME_INVALID = '模型名称格式不正确';
 const MSG_MODEL_NAME_EMPTY = '模型名称不能为空';
 const MSG_MODEL_NAME_DUPLICATE = '已存在同名模型，请换一个名称';
+const MSG_BOTH_HARNESS_PROVIDED = '不能同时选择已有 Harness 和新建 Harness，请只提供其中一项';
+const MSG_NEITHER_HARNESS_PROVIDED = '请选择已有 Harness，或填写新 Harness 名称';
+const MSG_HARNESS_NOT_FOUND = '所选 Harness 不存在，请刷新后重试';
+const MSG_HARNESS_NAME_INVALID = 'Harness 名称格式不正确';
+const MSG_HARNESS_NAME_EMPTY = 'Harness 名称不能为空';
+const MSG_HARNESS_NAME_DUPLICATE = '已存在同名 Harness，请换一个名称';
 const MSG_DIFFICULTY_INVALID = '难度取值须为 1 到 5 的整数';
 const MSG_COMPLETION_INVALID = '完成度取值须为 1 到 3 的整数';
 const MSG_NOTE_INVALID = '备注格式不正确';
@@ -48,50 +54,77 @@ function isNoteAbsent(value) {
   return value === undefined || value === null;
 }
 
-// 录入输入的归一化：校验并整理出 { model, modelId, difficulty, completion, note }。
-// model 为 null 表示选择已有模型；否则为待创建的新模型（不含记录信息）。
+// 「选择已有 / 新建」二选一字段的公共解析：模型与 Harness 共用同一录入模式。
+// existingList 为既有条目列表（与 models 同构的 {id, name, createdAt}）；input 按
+// 键名携带 idKey（选已有）或 nameKey（新建），二者恰提供一个。
+// 返回 { created, id }：created 为待新建条目（null 表示选已有），id 为其最终 id。
+// 抛出的 Error 均为面向用户的中文文案，措辞由 messages 按字段提供。
+function resolveEntityChoice(existingList, input, idKey, nameKey, messages) {
+  const hasId = isProvided(input[idKey]);
+  const hasName = isProvided(input[nameKey]);
+  if (hasId && hasName) {
+    throw new Error(messages.bothProvided);
+  }
+  if (!hasId && !hasName) {
+    throw new Error(messages.neitherProvided);
+  }
+
+  if (hasId) {
+    if (typeof input[idKey] !== 'string') {
+      throw new Error(messages.notFound);
+    }
+    const existing = existingList.find((e) => e.id === input[idKey]);
+    if (!existing) {
+      throw new Error(messages.notFound);
+    }
+    return { created: null, id: existing.id };
+  }
+
+  if (typeof input[nameKey] !== 'string') {
+    throw new Error(messages.nameInvalid);
+  }
+  const name = input[nameKey].trim();
+  if (name === '') {
+    throw new Error(messages.nameEmpty);
+  }
+  const lower = name.toLowerCase();
+  const clash = existingList.some((e) => e.name.toLowerCase() === lower);
+  if (clash) {
+    throw new Error(messages.nameDuplicate);
+  }
+  const created = { id: crypto.randomUUID(), name, createdAt: new Date().toISOString() };
+  return { created, id: created.id };
+}
+
+const MODEL_MESSAGES = {
+  bothProvided: MSG_BOTH_PROVIDED,
+  neitherProvided: MSG_NEITHER_PROVIDED,
+  notFound: MSG_MODEL_NOT_FOUND,
+  nameInvalid: MSG_MODEL_NAME_INVALID,
+  nameEmpty: MSG_MODEL_NAME_EMPTY,
+  nameDuplicate: MSG_MODEL_NAME_DUPLICATE,
+};
+
+const HARNESS_MESSAGES = {
+  bothProvided: MSG_BOTH_HARNESS_PROVIDED,
+  neitherProvided: MSG_NEITHER_HARNESS_PROVIDED,
+  notFound: MSG_HARNESS_NOT_FOUND,
+  nameInvalid: MSG_HARNESS_NAME_INVALID,
+  nameEmpty: MSG_HARNESS_NAME_EMPTY,
+  nameDuplicate: MSG_HARNESS_NAME_DUPLICATE,
+};
+
+// 录入输入的归一化：校验并整理出
+// { model, modelId, harness, harnessId, difficulty, completion, note }。
+// model/harness 为 null 表示选择已有条目；否则为待创建的新条目（不含记录信息）。
 // 抛出的 Error 均为面向用户的中文文案。
 function normalizeAddRecordInput(state, input) {
   if (input === null || typeof input !== 'object' || Array.isArray(input)) {
     throw new Error(MSG_INPUT_INVALID);
   }
 
-  const hasModelId = isProvided(input.modelId);
-  const hasNewModelName = isProvided(input.newModelName);
-  if (hasModelId && hasNewModelName) {
-    throw new Error(MSG_BOTH_PROVIDED);
-  }
-  if (!hasModelId && !hasNewModelName) {
-    throw new Error(MSG_NEITHER_PROVIDED);
-  }
-
-  let model = null;
-  let modelId;
-  if (hasModelId) {
-    if (typeof input.modelId !== 'string') {
-      throw new Error(MSG_MODEL_NOT_FOUND);
-    }
-    const existing = state.models.find((m) => m.id === input.modelId);
-    if (!existing) {
-      throw new Error(MSG_MODEL_NOT_FOUND);
-    }
-    modelId = existing.id;
-  } else {
-    if (typeof input.newModelName !== 'string') {
-      throw new Error(MSG_MODEL_NAME_INVALID);
-    }
-    const name = input.newModelName.trim();
-    if (name === '') {
-      throw new Error(MSG_MODEL_NAME_EMPTY);
-    }
-    const lower = name.toLowerCase();
-    const clash = state.models.some((m) => m.name.toLowerCase() === lower);
-    if (clash) {
-      throw new Error(MSG_MODEL_NAME_DUPLICATE);
-    }
-    model = { id: crypto.randomUUID(), name, createdAt: new Date().toISOString() };
-    modelId = model.id;
-  }
+  const modelChoice = resolveEntityChoice(state.models, input, 'modelId', 'newModelName', MODEL_MESSAGES);
+  const harnessChoice = resolveEntityChoice(state.harnesses, input, 'harnessId', 'newHarnessName', HARNESS_MESSAGES);
 
   const { difficulty, completion } = input;
   if (!Number.isInteger(difficulty) || difficulty < 1 || difficulty > 5) {
@@ -115,7 +148,15 @@ function normalizeAddRecordInput(state, input) {
     }
   }
 
-  return { model, modelId, difficulty, completion, note };
+  return {
+    model: modelChoice.created,
+    modelId: modelChoice.id,
+    harness: harnessChoice.created,
+    harnessId: harnessChoice.id,
+    difficulty,
+    completion,
+    note,
+  };
 }
 
 function createStore(dataDir) {
@@ -130,7 +171,7 @@ function createStore(dataDir) {
       text = await fsp.readFile(statePath, 'utf8');
     } catch (err) {
       if (err.code === 'ENOENT') {
-        return { models: [], records: [] };
+        return { models: [], harnesses: [], records: [] };
       }
       throw new Error(MSG_STATE_UNREADABLE, { cause: err });
     }
@@ -141,11 +182,15 @@ function createStore(dataDir) {
       throw new Error(MSG_STATE_UNREADABLE, { cause: err });
     }
     const shaped = parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)
-      && Array.isArray(parsed.models) && Array.isArray(parsed.records);
+      && Array.isArray(parsed.models) && Array.isArray(parsed.records)
+      && (parsed.harnesses === undefined || Array.isArray(parsed.harnesses));
     if (!shaped) {
       throw new Error(MSG_STATE_UNREADABLE);
     }
-    return { models: parsed.models, records: parsed.records };
+    // 兼容尚未引入 Harness 的旧版文件：缺 harnesses 键时视为空列表。
+    // 此时旧记录缺 harnessId，引擎防御性忽略（不入榜），历史列表以未知 Harness 展示。
+    const harnesses = Array.isArray(parsed.harnesses) ? parsed.harnesses : [];
+    return { models: parsed.models, harnesses, records: parsed.records };
   }
 
   // 原子写：临时文件 + rename 覆盖。
@@ -164,10 +209,11 @@ function createStore(dataDir) {
   async function mutateAddRecord(input) {
     const state = await readStateFile();
     const normalized = normalizeAddRecordInput(state, input);
-    const { model, modelId, difficulty, completion, note } = normalized;
+    const { model, modelId, harness, harnessId, difficulty, completion, note } = normalized;
     const record = {
       id: crypto.randomUUID(),
       modelId,
+      harnessId,
       difficulty,
       completion,
       createdAt: new Date().toISOString(),
@@ -176,7 +222,8 @@ function createStore(dataDir) {
       record.note = note;
     }
     const models = model === null ? state.models : state.models.concat([model]);
-    const next = { models, records: state.records.concat([record]) };
+    const harnesses = harness === null ? state.harnesses : state.harnesses.concat([harness]);
+    const next = { models, harnesses, records: state.records.concat([record]) };
     await writeStateFile(next);
     return next;
   }
@@ -191,7 +238,7 @@ function createStore(dataDir) {
     if (records.length === state.records.length) {
       return state;
     }
-    const next = { models: state.models, records };
+    const next = { models: state.models, harnesses: state.harnesses, records };
     await writeStateFile(next);
     return next;
   }
@@ -205,7 +252,7 @@ function createStore(dataDir) {
   }
 
   return {
-    // 返回 { models, records }（不含 standings，排位分不落盘）。
+    // 返回 { models, harnesses, records }（不含 standings，排位分不落盘）。
     load: () => serialized(readStateFile),
     addRecord: (input) => serialized(() => mutateAddRecord(input)),
     deleteRecord: (recordId) => serialized(() => mutateDeleteRecord(recordId)),
