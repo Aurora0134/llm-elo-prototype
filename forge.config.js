@@ -12,6 +12,7 @@ const IGNORE_RULES = [
   /^\/cdp-/,
   /^\/\.gitignore$/,
   /^\/\.npmrc$/,
+  /^\/\.env(?:\..*)?$/,
   /^\/pnpm-workspace\.yaml$/,
   /^\/forge\.config\.js$/,
 ];
@@ -24,9 +25,8 @@ module.exports = {
     ignore: IGNORE_RULES,
     download: {
       // 显式提供官方发布校验和，@electron/get 将本地生成校验文件，
-      // 避免每次打包都联网拉取 GitHub 上的 SHASUMS256.txt（该请求在
-      // 本机网络下不稳定，且二进制 zip 已在 @electron/get 缓存中）。
-      // 注意：升级 electron 版本时需同步更新此哈希（可对
+      // 避免每次打包都联网拉取 GitHub 上的 SHASUMS256.txt。
+      // 升级 electron 版本时需同步更新此哈希（可对
       // node_modules/electron 安装时下载的 zip 计算 SHA256，或取自
       // 官方 release 的 SHASUMS256.txt）。
       checksums: {

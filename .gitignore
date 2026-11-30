@@ -2,4 +2,9 @@ node_modules/
 out/
 dist/
 release/
+coverage/
+tmp-user-data/
+cdp-*/
+.env
+.env.*
 *.log

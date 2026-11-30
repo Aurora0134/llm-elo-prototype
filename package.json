@@ -2,8 +2,13 @@
   "name": "llm-elo",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
   "description": "用类 Elo 相对分记录并排位真实工作中各 LLM 表现的本地桌面应用",
   "main": "main.js",
+  "engines": {
+    "node": ">=22.13.0",
+    "pnpm": ">=12"
+  },
   "scripts": {
     "start": "electron-forge start",
     "package": "electron-forge package",
