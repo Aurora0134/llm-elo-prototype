@@ -222,9 +222,13 @@
         modelCell.className = 'col-model';
         const nameEl = document.createElement('span');
         nameEl.className = 'model-name';
+        modelCell.appendChild(nameEl);
+
+        const harnessCell = document.createElement('span');
+        harnessCell.className = 'col-harness';
         const harnessEl = document.createElement('span');
-        harnessEl.className = 'harness-tag';
-        modelCell.append(nameEl, harnessEl);
+        harnessEl.className = 'harness-name';
+        harnessCell.appendChild(harnessEl);
 
         const scoreCell = document.createElement('span');
         scoreCell.className = 'col-score';
@@ -241,7 +245,7 @@
         const deltaCell = document.createElement('span');
         deltaCell.className = 'col-delta';
 
-        row.append(rankCell, modelCell, scoreCell, playedCell, deltaCell);
+        row.append(rankCell, modelCell, harnessCell, scoreCell, playedCell, deltaCell);
       }
 
       const rankBadge = row.querySelector('.rank-badge');
@@ -252,7 +256,7 @@
       nameEl.textContent = modelName;
       nameEl.title = modelName;
 
-      const harnessEl = row.querySelector('.harness-tag');
+      const harnessEl = row.querySelector('.harness-name');
       harnessEl.textContent = harnessName;
       harnessEl.title = harnessName;
 
