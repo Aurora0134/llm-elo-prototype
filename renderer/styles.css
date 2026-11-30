@@ -550,7 +550,9 @@ input:focus-visible,
 }
 
 .hcol-action {
-  text-align: right;
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
 }
 
 .btn-delete {
@@ -577,6 +579,34 @@ input:focus-visible,
 }
 
 .btn-delete:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+/* 历史行编辑按钮：与删除按钮同族的基础样式，悬停为中性强调（非危险色）。 */
+.btn-edit {
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    border-color var(--duration-fast) var(--ease-standard),
+    color var(--duration-fast) var(--ease-standard),
+    transform var(--duration-fast) var(--ease-standard);
+}
+
+.btn-edit:hover:not(:disabled) {
+  background-color: var(--bg-subtle);
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+
+.btn-edit:active:not(:disabled) {
   transform: scale(0.96);
 }
 

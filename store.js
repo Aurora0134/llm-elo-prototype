@@ -38,6 +38,7 @@ const MSG_DIFFICULTY_INVALID = '难度取值须为 1 到 5 的整数';
 const MSG_COMPLETION_INVALID = '完成度取值须为 1 到 3 的整数';
 const MSG_NOTE_INVALID = '备注格式不正确';
 const MSG_NOTE_TOO_LONG = `备注不能超过 ${NOTE_MAX_CHARS} 字`;
+const MSG_RECORD_NOT_FOUND = '记录不存在或已被删除，请刷新后重试';
 
 function isProvided(value) {
   // null 与 undefined 均视为未提供。
@@ -243,6 +244,38 @@ function createStore(dataDir) {
     return next;
   }
 
+  // 编辑既有记录：复用录入校验，仅原位改写该条记录的录入字段；
+  // id 与 createdAt 保持不变（记录在数组中的位置不变，重放顺序不受影响）。
+  async function mutateUpdateRecord(recordId, input) {
+    if (typeof recordId !== 'string') {
+      throw new Error(MSG_RECORD_NOT_FOUND);
+    }
+    const state = await readStateFile();
+    const record = state.records.find((r) => r.id === recordId);
+    if (!record) {
+      throw new Error(MSG_RECORD_NOT_FOUND);
+    }
+    const normalized = normalizeAddRecordInput(state, input);
+    const { model, modelId, harness, harnessId, difficulty, completion, note } = normalized;
+    const nextRecord = {
+      id: record.id,
+      modelId,
+      harnessId,
+      difficulty,
+      completion,
+      createdAt: record.createdAt,
+    };
+    if (note !== undefined) {
+      nextRecord.note = note;
+    }
+    const models = model === null ? state.models : state.models.concat([model]);
+    const harnesses = harness === null ? state.harnesses : state.harnesses.concat([harness]);
+    const records = state.records.map((r) => (r.id === recordId ? nextRecord : r));
+    const next = { models, harnesses, records };
+    await writeStateFile(next);
+    return next;
+  }
+
   // 操作串行化：后到的操作等前一个落定（含失败）后再执行，读写不交错。
   let queue = Promise.resolve();
   function serialized(task) {
@@ -255,6 +288,7 @@ function createStore(dataDir) {
     // 返回 { models, harnesses, records }（不含 standings，排位分不落盘）。
     load: () => serialized(readStateFile),
     addRecord: (input) => serialized(() => mutateAddRecord(input)),
+    updateRecord: (recordId, input) => serialized(() => mutateUpdateRecord(recordId, input)),
     deleteRecord: (recordId) => serialized(() => mutateDeleteRecord(recordId)),
   };
 }

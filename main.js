@@ -32,6 +32,7 @@ function registerIpcHandlers(store) {
 
   ipcMain.handle('api:getState', guard(() => store.load()));
   ipcMain.handle('api:addRecord', guard((_event, input) => store.addRecord(input)));
+  ipcMain.handle('api:updateRecord', guard((_event, recordId, input) => store.updateRecord(recordId, input)));
   ipcMain.handle('api:deleteRecord', guard((_event, recordId) => store.deleteRecord(recordId)));
 }
 
