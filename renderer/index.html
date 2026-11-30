@@ -3,10 +3,200 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>LLM Elo</title>
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self';">
+    <title>排行榜</title>
+    <link rel="stylesheet" href="styles.css">
   </head>
   <body>
-    <!-- 占位页：界面由后续任务实现，不放正式上屏文案。 -->
-    <p>占位页</p>
+    <div class="app-shell">
+      <header class="app-header">
+        <div class="header-title-area">
+          <h1 class="app-title" id="view-title">排行榜</h1>
+          <span class="header-meta" id="header-meta" aria-live="polite"></span>
+        </div>
+        <div class="header-actions">
+          <button type="button" class="btn btn-secondary" id="btn-toggle-view">历史记录</button>
+          <button type="button" class="btn btn-primary" id="btn-open-entry">录入结果</button>
+        </div>
+      </header>
+
+      <div class="status-banner" id="page-error" role="alert" hidden></div>
+
+      <main class="view-stage">
+        <section class="view-panel is-active" id="view-leaderboard" aria-labelledby="view-title">
+          <div class="card board-card">
+            <div class="board-head" role="row" id="board-head">
+              <span class="col-rank">排名</span>
+              <span class="col-model">模型</span>
+              <span class="col-score">分数</span>
+              <span class="col-played">记录数</span>
+              <span class="col-delta">涨跌</span>
+            </div>
+            <div class="board-body" id="board-body" role="rowgroup"></div>
+            <div class="empty-state" id="board-empty" hidden>
+              <p class="empty-text">暂无排位记录，请点击「录入结果」开始记录。</p>
+            </div>
+          </div>
+        </section>
+
+        <section class="view-panel" id="view-history" aria-label="历史记录" hidden>
+          <div class="card history-card">
+            <div class="history-head" id="history-head">
+              <span class="hcol-time">时间</span>
+              <span class="hcol-model">模型</span>
+              <span class="hcol-diff">任务难度</span>
+              <span class="hcol-comp">完成水平</span>
+              <span class="hcol-note">备注</span>
+              <span class="hcol-action">操作</span>
+            </div>
+            <div class="history-body" id="history-body"></div>
+            <div class="empty-state" id="history-empty" hidden>
+              <p class="empty-text">暂无历史记录。</p>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <div class="modal-backdrop" id="entry-modal-backdrop" aria-hidden="true">
+      <div
+        class="modal-dialog"
+        id="entry-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="modal-title"
+      >
+        <div class="modal-header">
+          <h2 class="modal-title" id="modal-title">录入结果</h2>
+          <button type="button" class="btn-icon" id="btn-close-modal" aria-label="取消">
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path d="M3.5 3.5L12.5 12.5M12.5 3.5L3.5 12.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+            </svg>
+          </button>
+        </div>
+
+        <form class="modal-form" id="entry-form" novalidate>
+          <div class="form-group">
+            <div class="form-label-row">
+              <span class="form-label" id="model-mode-label">模型</span>
+              <div class="segmented-control" role="tablist" aria-labelledby="model-mode-label">
+                <button
+                  type="button"
+                  class="seg-btn is-active"
+                  id="tab-select-model"
+                  role="tab"
+                  aria-selected="true"
+                >选择模型</button>
+                <button
+                  type="button"
+                  class="seg-btn"
+                  id="tab-new-model"
+                  role="tab"
+                  aria-selected="false"
+                >新建模型</button>
+              </div>
+            </div>
+
+            <div id="panel-select-model">
+              <div class="custom-select" id="model-select-wrapper">
+                <button
+                  type="button"
+                  class="select-trigger"
+                  id="model-select-trigger"
+                  aria-haspopup="listbox"
+                  aria-expanded="false"
+                >
+                  <span class="select-value is-placeholder" id="model-select-value">请选择模型</span>
+                  <svg class="select-chevron" width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+                    <path d="M3.5 5.25L7 8.75L10.5 5.25" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+                  </svg>
+                </button>
+                <ul class="select-menu" id="model-select-menu" role="listbox" tabindex="-1" hidden></ul>
+              </div>
+              <p class="field-hint" id="no-models-hint" hidden>暂无可选模型，请切换至「新建模型」添加。</p>
+            </div>
+
+            <div id="panel-new-model" hidden>
+              <input
+                type="text"
+                class="text-input"
+                id="new-model-input"
+                maxlength="64"
+                placeholder="请输入模型名称"
+                autocomplete="off"
+              >
+            </div>
+          </div>
+
+          <div class="form-group">
+            <div class="form-label-row">
+              <span class="form-label" id="difficulty-label">任务难度</span>
+              <span class="difficulty-caption" id="difficulty-caption">适中</span>
+            </div>
+            <div class="star-group" id="star-group" role="radiogroup" aria-labelledby="difficulty-label">
+              <button type="button" class="star-btn" data-value="1" role="radio" aria-checked="false" aria-label="1 星 简单">
+                <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M12 2.8L14.78 8.43L21 9.33L16.5 13.71L17.56 19.9L12 16.98L6.44 19.9L7.5 13.71L3 9.33L9.22 8.43L12 2.8Z" stroke-width="1.5" stroke-linejoin="round"/>
+                </svg>
+              </button>
+              <button type="button" class="star-btn" data-value="2" role="radio" aria-checked="false" aria-label="2 星 较易">
+                <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M12 2.8L14.78 8.43L21 9.33L16.5 13.71L17.56 19.9L12 16.98L6.44 19.9L7.5 13.71L3 9.33L9.22 8.43L12 2.8Z" stroke-width="1.5" stroke-linejoin="round"/>
+                </svg>
+              </button>
+              <button type="button" class="star-btn" data-value="3" role="radio" aria-checked="true" aria-label="3 星 适中">
+                <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M12 2.8L14.78 8.43L21 9.33L16.5 13.71L17.56 19.9L12 16.98L6.44 19.9L7.5 13.71L3 9.33L9.22 8.43L12 2.8Z" stroke-width="1.5" stroke-linejoin="round"/>
+                </svg>
+              </button>
+              <button type="button" class="star-btn" data-value="4" role="radio" aria-checked="false" aria-label="4 星 较难">
+                <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M12 2.8L14.78 8.43L21 9.33L16.5 13.71L17.56 19.9L12 16.98L6.44 19.9L7.5 13.71L3 9.33L9.22 8.43L12 2.8Z" stroke-width="1.5" stroke-linejoin="round"/>
+                </svg>
+              </button>
+              <button type="button" class="star-btn" data-value="5" role="radio" aria-checked="false" aria-label="5 星 困难">
+                <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M12 2.8L14.78 8.43L21 9.33L16.5 13.71L17.56 19.9L12 16.98L6.44 19.9L7.5 13.71L3 9.33L9.22 8.43L12 2.8Z" stroke-width="1.5" stroke-linejoin="round"/>
+                </svg>
+              </button>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <span class="form-label" id="completion-label">完成水平</span>
+            <div class="completion-group" id="completion-group" role="radiogroup" aria-labelledby="completion-label">
+              <button type="button" class="comp-btn" data-value="1" role="radio" aria-checked="false">失败</button>
+              <button type="button" class="comp-btn" data-value="2" role="radio" aria-checked="false">部分完成</button>
+              <button type="button" class="comp-btn" data-value="3" role="radio" aria-checked="false">完成</button>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <div class="form-label-row">
+              <label class="form-label" for="note-input">备注</label>
+              <span class="field-optional">选填</span>
+            </div>
+            <input
+              type="text"
+              class="text-input"
+              id="note-input"
+              maxlength="120"
+              placeholder="可填写任务场景或表现要点"
+              autocomplete="off"
+            >
+          </div>
+
+          <div class="modal-error" id="modal-error" role="alert" hidden></div>
+
+          <div class="modal-footer">
+            <button type="button" class="btn btn-secondary" id="btn-cancel-modal">取消</button>
+            <button type="submit" class="btn btn-primary" id="btn-submit-modal">确认</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <script src="mock-api.js"></script>
+    <script src="app.js"></script>
   </body>
 </html>
