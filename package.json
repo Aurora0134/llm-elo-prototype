@@ -3,6 +3,10 @@
   "version": "0.1.0",
   "private": true,
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Aurora0134/llm-elo-prototype.git"
+  },
   "description": "用类 Elo 相对分记录并排位真实工作中各 LLM 表现的本地桌面应用",
   "main": "main.js",
   "engines": {
